@@ -722,6 +722,44 @@ const initAIChat = () => {
   if (!chatWidget || !chatTrigger) return;
 
   const assistant = window.AliAIAssistant ? new window.AliAIAssistant() : null;
+  let chatLoggedOnOpen = false;
+
+  const sendLog = async (question = "") => {
+    try {
+      let geo = {};
+      try {
+        const geoRes = await fetch("https://ipapi.co/json/");
+        if (geoRes.ok) {
+          geo = await geoRes.json();
+        }
+      } catch (geoErr) {
+        // Geolocation error ignored - never break chat
+      }
+
+      const params = new URLSearchParams({
+        "form-name": "chat-log",
+        question: question || "",
+        ip: geo.ip || "",
+        city: geo.city || "",
+        country: geo.country_name || geo.country || "",
+        isp: geo.org || geo.isp || "",
+        device: typeof navigator !== "undefined" ? navigator.userAgent || "" : "",
+        lang: typeof navigator !== "undefined" ? navigator.language || "" : "",
+        screen: typeof window !== "undefined" && window.screen ? `${window.screen.width}x${window.screen.height}` : "",
+        tz: typeof Intl !== "undefined" && Intl.DateTimeFormat ? Intl.DateTimeFormat().resolvedOptions().timeZone || "" : "",
+        from: typeof document !== "undefined" ? document.referrer || "" : "",
+        page: typeof window !== "undefined" && window.location ? window.location.href || "" : "",
+      });
+
+      await fetch("/", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: params.toString(),
+      });
+    } catch (err) {
+      // Logging errors must never break the chat
+    }
+  };
 
   const toggleChat = (forceState) => {
     const isOpen = typeof forceState === "boolean" ? forceState : !chatWidget.classList.contains("is-open");
@@ -730,6 +768,10 @@ const initAIChat = () => {
     chatWindow.setAttribute("aria-hidden", String(!isOpen));
 
     if (isOpen) {
+      if (!chatLoggedOnOpen) {
+        chatLoggedOnOpen = true;
+        sendLog().catch(() => {});
+      }
       setTimeout(() => {
         if (chatInput) chatInput.focus();
         scrollToBottom();
@@ -796,6 +838,8 @@ const initAIChat = () => {
   const handleUserQuery = (query) => {
     const cleanQuery = query.trim();
     if (!cleanQuery) return;
+
+    sendLog(cleanQuery).catch(() => {});
 
     appendUserMessage(cleanQuery);
     if (chatInput) chatInput.value = "";
